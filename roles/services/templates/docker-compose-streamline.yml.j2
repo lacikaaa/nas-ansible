@@ -98,6 +98,10 @@ services:
     environment:
       - LOG_LEVEL=info
       - TZ=Europe/Budapest
+      # On this 2-core NAS the default 1 s re-polls the Cloudflare challenge
+      # too often and 1337x never solves (FlareSolverr #1765). 5 s solves in
+      # ~48 s, under Jackett's 70 s maxTimeout.
+      - BROWSER_WAIT_TIMEOUT=5
     networks:
       - streamline_net
 
