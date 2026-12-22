@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# Kernel modules that must not load, see kernel_modules_disabled in roles/kernel-modules/defaults/main.yml
+{% for m in kernel_modules_disabled %}
+install {{ m }} /bin/false
+blacklist {{ m }}
+{% endfor %}

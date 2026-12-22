@@ -77,6 +77,18 @@ Before a change is loaded, a `nasfw-revert` timer is armed. If ansible cannot op
 timer runs `systemctl disable --now nasfw.service` after 5 minutes, which leaves the NAS without a firewall until the
 rules are fixed.
 
+# Disabled kernel modules (kernel-modules)
+The `kernel-modules` role writes `/etc/modprobe.d/50-disabled-modules.conf` with `install <module> /bin/false` and
+`blacklist <module>` for each module in `kernel_modules_disabled`, so the module can't be loaded by modprobe or by the
+kernel's autoload, including from inside a container. A listed module that is already loaded is unloaded; if it is in use
+it stays until the next reboot. The list holds `sctp`: nothing on the NAS uses SCTP, and its use-after-free is the step to
+host root in the nginx2root chain (2026-11). It is part of `nas.yml`.
+
+Run role with:
+```
+.venv/bin/ansible-playbook -i inventory/inventory.yml kernel-modules.yml
+```
+
 # Journal retention (journald)
 The `journald` role writes `/etc/systemd/journald.conf.d/retention.conf`: archived journal files that start more than
 `journald_max_retention` (13 months) ago are removed, which keeps at least the last 12 months, and `/var/log/journal` is

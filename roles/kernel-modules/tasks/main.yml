@@ -1,0 +1,29 @@
+- name: "copy disabled kernel modules config to host"
+  template:
+    src: disabled.conf.j2
+    dest: /etc/modprobe.d/50-disabled-modules.conf
+    owner: root
+    group: root
+    mode: 0644
+
+# the config only stops future loads; a module that is already loaded stays until it is unloaded or the host reboots
+- name: "list disabled modules that are loaded"
+  stat:
+    path: "/sys/module/{{ item }}"
+  loop: "{{ kernel_modules_disabled }}"
+  register: kernel_modules_loaded
+
+- name: "Unload disabled modules"
+  command: "modprobe -r {{ item.item }}"
+  loop: "{{ kernel_modules_loaded.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item }}"
+  register: kernel_modules_unload
+  failed_when: false
+
+- name: "warn about modules that could not be unloaded"
+  debug:
+    msg: "{{ item.item.item }} is in use and stays loaded until the next reboot: {{ item.stderr }}"
+  loop: "{{ kernel_modules_unload.results | default([]) | selectattr('rc', 'defined') | rejectattr('rc', 'equalto', 0) | list }}"
+  loop_control:
+    label: "{{ item.item.item }}"

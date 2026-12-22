@@ -2,6 +2,7 @@
 - hosts: all
   roles:
     - packages
+    - kernel-modules
     - root-raid
     - data-encrypt
     - data-raid

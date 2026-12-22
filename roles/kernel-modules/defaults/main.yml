@@ -1,0 +1,5 @@
+# kernel modules that must never load. Each gets "install <m> /bin/false" and "blacklist <m>" in modprobe.d, so neither
+# a modprobe call nor the kernel's on-demand autoload (e.g. a container opening a socket of that protocol) can load it.
+# sctp: nothing here uses it, and its use-after-free is the root step of the nginx2root chain (2026-11, no kernel fix yet).
+kernel_modules_disabled:
+  - sctp
