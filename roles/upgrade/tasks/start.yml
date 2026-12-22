@@ -84,6 +84,9 @@
     project_src: /data/gpb
     pull: "always"
 
+# Deleting many image layers on the HDD-backed docker root can take minutes; the module's default
+# 60 s API read timeout fails the task while the daemon keeps pruning in the background.
 - name: Prune dangling images
   community.docker.docker_prune:
     images: true
+    timeout: 1200
