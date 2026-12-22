@@ -1,0 +1,50 @@
+# {{ ansible_managed }}
+services:
+  gotify:
+    image: {{ gotify_image }}
+    container_name: gotify
+    environment:
+      - TZ={{ fbwatch_tz }}
+      - GOTIFY_DEFAULTUSER_PASS=${GOTIFY_ADMIN_PASSWORD}   # read only when the database is created
+    volumes:
+      - {{ gotify_dir }}:/app/data
+    networks:
+      - default
+      - {{ fbwatch_proxy_network }}              # SWAG proxies https://<domain>/gotify/ here, no published port
+    restart: unless-stopped
+{% if fbwatch_enabled %}
+
+  fbwatch:
+    image: {{ fbwatch_image }}
+    container_name: fbwatch
+    user: "{{ fbwatch_puid }}:{{ fbwatch_pgid }}"
+    environment:
+      - GOTIFY_URL=http://gotify:80         # inside this project, no mTLS
+      - GOTIFY_CLIENT_TOKEN=${GOTIFY_CLIENT_TOKEN}
+      - FBWATCH_MEDIA_BASE_URL=${FBWATCH_MEDIA_BASE_URL}
+      - FBWATCH_DATA_DIR=/data
+      - FBWATCH_PAGES=/data/pages.yaml
+      - PLAYWRIGHT_BROWSERS_PATH=/data/browsers   # Firefox is downloaded here on first start
+      - FBWATCH_TZ={{ fbwatch_tz }}
+      - TZ={{ fbwatch_tz }}
+    volumes:
+      - {{ fbwatch_data_dir }}:/data
+    shm_size: 512m
+    mem_limit: 1g
+    stop_grace_period: 1m          # lets a run close Firefox and finish the current send
+    labels:
+      # fbwatch reads pages.yaml once at start; a changed list changes this label, so compose recreates it.
+      fbwatch.pages-sha256: "{{ fbwatch_pages | to_json | hash('sha256') }}"
+    depends_on:
+      - gotify
+    restart: unless-stopped
+{% endif %}
+
+networks:
+  # Fixed subnet: see the list in roles/ha-monitor/defaults/main.yml.
+  default:
+    ipam:
+      config:
+        - subnet: "{{ fbwatch_network_subnet }}"
+  {{ fbwatch_proxy_network }}:
+    external: true

@@ -10,3 +10,11 @@ swag_network_subnet: 172.20.0.0/16
 swag_network_gateway: 172.20.0.1
 swag_ha_port: 8123
 swag_upstream: "http://{{ swag_network_gateway }}:{{ swag_ha_port }}"
+# Shared network to the compose projects nginx proxies by name (Gotify). Internal: it carries proxy traffic only.
+# Created by tasks/network.yml, which the fbwatch and upgrade roles run too.
+swag_proxy_network: proxy
+swag_proxy_network_subnet: 172.30.1.0/24
+swag_proxy_network_gateway: 172.30.1.1
+# fbwatch's photo directory (fbwatch_media_dir), served read-only at /fbmedia/.
+swag_fbmedia_dir: /data/fbwatch/data/media
+swag_fbmedia_owner: 1000          # fbwatch_puid/fbwatch_pgid

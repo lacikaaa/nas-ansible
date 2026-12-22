@@ -4,7 +4,8 @@ mosquitto_image: eclipse-mosquitto:2
 # Internal: it carries MQTT only, each container keeps its own network for everything else.
 mqtt_network: mqtt
 # Fixed, so it never moves. Every network on the NAS has a fixed subnet: docker0 172.17, wireguard 172.18,
-# plex 172.19, swag 172.20, streamline 172.21, mosquitto 172.22, gpb 172.23, mqtt 172.30.0.0/24.
+# plex 172.19, swag 172.20, streamline 172.21, mosquitto 172.22, gpb 172.23, fbwatch 172.24, mqtt 172.30.0.0/24,
+# proxy (SWAG to Gotify) 172.30.1.0/24.
 mqtt_network_subnet: 172.30.0.0/24
 mqtt_network_gateway: 172.30.0.1
 # Mosquitto's own (default) network, for the host port.

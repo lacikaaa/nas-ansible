@@ -19,8 +19,12 @@ services:
       - {{ swag_config_dir }}:/config
       - {{ swag_pki_dir }}/ca.crt:/client-ca/ca.crt:ro
       - {{ swag_dir }}/overrides/svc-php-fpm.run:/etc/s6-overlay/s6-rc.d/svc-php-fpm/run:ro   # disable php-fpm
+      - {{ swag_fbmedia_dir }}:/fbmedia:ro       # fbwatch's post photos, served at /fbmedia/
     ports:
       - 443:443
+    networks:
+      - default
+      - {{ swag_proxy_network }}                  # reaches Gotify by name
     restart: unless-stopped
 
 networks:
@@ -30,3 +34,5 @@ networks:
       config:
         - subnet: "{{ swag_network_subnet }}"
           gateway: "{{ swag_network_gateway }}"
+  {{ swag_proxy_network }}:
+    external: true

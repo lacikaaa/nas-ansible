@@ -1,0 +1,10 @@
+# Also run by the fbwatch and upgrade roles: compose projects that declare the network external fail to start without it.
+- name: "Create the shared proxy network"
+  community.docker.docker_network:
+    name: "{{ swag_proxy_network }}"
+    driver: bridge
+    internal: true
+    ipam_config:
+      - subnet: "{{ swag_proxy_network_subnet }}"
+        gateway: "{{ swag_proxy_network_gateway }}"
+  register: swag_proxy_network_result

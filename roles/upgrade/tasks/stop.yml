@@ -8,6 +8,17 @@
     project_src: /data/plex
     state: absent
 
+- name: "check fbwatch compose file"
+  stat:
+    path: /data/fbwatch/docker-compose.yml
+  register: fbwatch_compose_file
+
+- name: "stop fbwatch and gotify"
+  community.docker.docker_compose_v2:
+    project_src: /data/fbwatch
+    state: absent
+  when: fbwatch_compose_file.stat.exists
+
 - name: "check swag compose file"
   stat:
     path: /data/swag/docker-compose.yml

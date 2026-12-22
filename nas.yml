@@ -13,4 +13,6 @@
     - swag
     - firewall
     - cleanup
+    # Last: it needs ghcr.io, so a token or registry problem can't stop the roles above.
+    - fbwatch
     

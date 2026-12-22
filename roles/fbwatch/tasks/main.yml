@@ -1,0 +1,206 @@
+- name: "Check /data is mounted"
+  command: mountpoint -q /data
+  register: data_mounted
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: "Fail when /data is not mounted"
+  assert:
+    that: data_mounted.rc == 0
+    fail_msg: "/data is not mounted, unlock it with mount-data-drives first"
+
+- name: "Check fbwatch secrets file exists"
+  stat:
+    path: "{{ role_path }}/vars/fbwatch_secrets.yml"
+  delegate_to: localhost
+  become: false
+  register: fbwatch_secrets_file
+
+- name: "Fail when fbwatch secrets file is missing"
+  assert:
+    that: fbwatch_secrets_file.stat.exists
+    fail_msg: "Missing roles/fbwatch/vars/fbwatch_secrets.yml, copy fbwatch_secrets.yml.example and fill it in"
+
+- name: "Load fbwatch secrets"
+  include_vars:
+    file: fbwatch_secrets.yml
+  no_log: true
+
+# The public URL is the SWAG domain.
+- name: "Check swag secrets file exists"
+  stat:
+    path: "{{ role_path }}/../swag/vars/swag_secrets.yml"
+  delegate_to: localhost
+  become: false
+  register: fbwatch_swag_secrets_file
+
+- name: "Fail when swag secrets file is missing"
+  assert:
+    that: fbwatch_swag_secrets_file.stat.exists
+    fail_msg: "Missing roles/swag/vars/swag_secrets.yml (fbwatch's public URL is swag_url), copy swag_secrets.yml.example and fill it in"
+
+- name: "Load swag secrets"
+  include_vars:
+    file: "{{ role_path }}/../swag/vars/swag_secrets.yml"
+  no_log: true
+
+# A blank key loads as None, which `| string` would turn into "None"; default('', true) makes it ''.
+- name: "Normalise fbwatch secrets"
+  set_fact:
+    fbwatch_ghcr_username: "{{ fbwatch_ghcr_username | default('', true) | string | trim }}"
+    fbwatch_ghcr_token: "{{ fbwatch_ghcr_token | default('', true) | string | trim }}"
+    gotify_admin_password: "{{ gotify_admin_password | default('', true) | string }}"
+    fbwatch_gotify_client_token: "{{ fbwatch_gotify_client_token | default('', true) | string | trim }}"
+    fbwatch_pages: "{{ fbwatch_pages | default([], true) }}"
+    swag_url: "{{ swag_url | default('', true) | string | trim }}"
+  no_log: true
+
+# Values only, never printed: a quiet assert shows the expression and fail_msg, not the variables.
+# No loop here: a failed loop item is printed whole, token included.
+- name: "Fail when a fbwatch secret is missing, empty or a placeholder"
+  assert:
+    that:
+      - fbwatch_ghcr_username not in ['', 'CHANGE_ME']
+      - fbwatch_ghcr_token not in ['', 'CHANGE_ME']
+      - gotify_admin_password | trim not in ['', 'CHANGE_ME']
+      - fbwatch_gotify_client_token != ''
+      - swag_url != '' and not swag_url.startswith('example.')
+    fail_msg: >-
+      Set real values for fbwatch_ghcr_username, fbwatch_ghcr_token, gotify_admin_password and
+      fbwatch_gotify_client_token in roles/fbwatch/vars/fbwatch_secrets.yml (the client token may stay
+      CHANGE_ME for the first run), and swag_url in roles/swag/vars/swag_secrets.yml
+    quiet: true
+
+# .env values are single-quoted for compose, so a quote or a line break would break them.
+- name: "Fail when a fbwatch secret can't go in the env file"
+  assert:
+    that:
+      - "\"'\" not in gotify_admin_password and '\n' not in gotify_admin_password"
+      - fbwatch_gotify_client_token is match('^[A-Za-z0-9._-]+$')
+    fail_msg: "gotify_admin_password must not contain a single quote or a line break, and fbwatch_gotify_client_token must be a plain token"
+    quiet: true
+
+# Client tokens start with gtfyc. (Gotify 3.x) or C (2.x); application tokens (gtfya. / A) can't create
+# applications or delete messages.
+- name: "Fail when the Gotify token is not a client token"
+  assert:
+    that: >-
+      fbwatch_gotify_client_token == 'CHANGE_ME'
+      or fbwatch_gotify_client_token.startswith('gtfyc.')
+      or (fbwatch_gotify_client_token.startswith('C') and not fbwatch_gotify_client_token.startswith('gtfy'))
+    fail_msg: "fbwatch_gotify_client_token must be a client token (Gotify UI -> Clients), not an application token"
+    quiet: true
+
+- name: "Fail when the page list is empty or still the example"
+  assert:
+    that:
+      - fbwatch_pages | length > 0
+      - fbwatch_pages | selectattr('url', 'undefined') | list | length == 0
+      - fbwatch_pages | selectattr('name', 'undefined') | list | length == 0
+      - fbwatch_pages | map(attribute='url') | select('equalto', 'https://www.facebook.com/example.band.page/') | list | length == 0
+      - fbwatch_pages | map(attribute='priority', default=5) | map('int') | reject('ge', 0) | list | length == 0
+      - fbwatch_pages | map(attribute='priority', default=5) | map('int') | reject('le', 10) | list | length == 0
+    fail_msg: "fbwatch_pages needs at least one real page, each with name and url, priority 0-10 (see the example)"
+    quiet: true
+
+# First run: Gotify alone. The client token for fbwatch is made in Gotify's web UI afterwards.
+- name: "Decide whether fbwatch runs"
+  set_fact:
+    fbwatch_enabled: "{{ fbwatch_gotify_client_token != 'CHANGE_ME' }}"
+
+- name: "Ensure fbwatch directory exists"
+  file:
+    path: "{{ fbwatch_dir }}"
+    state: directory
+    owner: "{{ fbwatch_puid }}"
+    group: "{{ fbwatch_pgid }}"
+    mode: 0750
+  register: fbwatch_dir_result
+
+- name: "Ensure fbwatch data directory exists"
+  file:
+    path: "{{ fbwatch_data_dir }}"
+    state: directory
+    owner: "{{ fbwatch_puid }}"
+    group: "{{ fbwatch_pgid }}"
+    mode: 0750
+
+# Before SWAG mounts it: otherwise docker creates it root-owned and fbwatch can't write photos.
+- name: "Ensure fbwatch media directory exists"
+  file:
+    path: "{{ fbwatch_media_dir }}"
+    state: directory
+    owner: "{{ fbwatch_puid }}"
+    group: "{{ fbwatch_pgid }}"
+    mode: 0755
+
+- name: "Ensure gotify directory exists"
+  file:
+    path: "{{ gotify_dir }}"
+    state: directory
+    mode: 0700
+
+# As root, which runs compose here and in the upgrade role; the login is kept in /root/.docker.
+- name: "Log in to ghcr.io for the private fbwatch image"
+  community.docker.docker_login:
+    registry_url: ghcr.io
+    username: "{{ fbwatch_ghcr_username }}"
+    password: "{{ fbwatch_ghcr_token }}"
+  no_log: true
+
+- name: "Ensure the shared proxy network"
+  include_role:
+    name: swag
+    tasks_from: network.yml
+  vars:
+    swag_proxy_network: "{{ fbwatch_proxy_network }}"
+
+- name: "Copy fbwatch env file"
+  template:
+    src: fbwatch.env.j2
+    dest: "{{ fbwatch_dir }}/.env"
+    owner: "{{ fbwatch_puid }}"
+    group: "{{ fbwatch_pgid }}"
+    mode: 0600
+  no_log: true
+  diff: false
+
+- name: "Copy fbwatch compose file"
+  template:
+    src: docker-compose-fbwatch.yml.j2
+    dest: "{{ fbwatch_dir }}/docker-compose.yml"
+    mode: 0644
+
+- name: "Copy fbwatch page list"
+  template:
+    src: pages.yaml.j2
+    dest: "{{ fbwatch_data_dir }}/pages.yaml"
+    owner: "{{ fbwatch_puid }}"
+    group: "{{ fbwatch_pgid }}"
+    mode: 0640
+
+# No pull: image updates stay in the upgrade role. Compose recreates a container whose config, .env
+# values or labels changed (the page list hash is a label, fbwatch reads pages.yaml only at start);
+# remove_orphans drops fbwatch again if the token is set back to CHANGE_ME.
+# In check mode on a fresh host the directory and the proxy network don't really exist yet, and compose
+# can't dry-run without them.
+- name: "Start gotify and fbwatch"
+  community.docker.docker_compose_v2:
+    project_src: "{{ fbwatch_dir }}"
+    remove_orphans: true
+  when: not (ansible_check_mode and (fbwatch_dir_result is changed or swag_proxy_network_result is changed))
+
+- name: "Check mode: compose skipped"
+  debug:
+    msg: "Check mode: {{ fbwatch_dir }} or the proxy network doesn't exist yet, so the compose start was skipped; a real run creates them first."
+  when: ansible_check_mode and (fbwatch_dir_result is changed or swag_proxy_network_result is changed)
+
+- name: "Next step: create the Gotify client for fbwatch"
+  debug:
+    msg: >-
+      Gotify runs, fbwatch does not yet. Run swag.yml if it hasn't run since the fbwatch
+      locations were added, then open {{ fbwatch_public_url }}/gotify/, log in as admin, create a
+      client (Clients -> Create Client), put its token in fbwatch_gotify_client_token in
+      roles/fbwatch/vars/fbwatch_secrets.yml and run the fbwatch role again.
+  when: not fbwatch_enabled

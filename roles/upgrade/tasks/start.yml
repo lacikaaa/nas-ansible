@@ -71,6 +71,17 @@
     path: /data/swag/docker-compose.yml
   register: swag_compose_file
 
+- name: "check fbwatch compose file"
+  stat:
+    path: /data/fbwatch/docker-compose.yml
+  register: fbwatch_compose_file
+
+- name: "ensure the shared proxy network"
+  include_role:
+    name: swag
+    tasks_from: network.yml
+  when: swag_compose_file.stat.exists or fbwatch_compose_file.stat.exists
+
 - name: "start swag"
   community.docker.docker_compose_v2:
     project_src: /data/swag
@@ -94,6 +105,26 @@
   community.docker.docker_compose_v2:
     project_src: /data/gpb
     pull: "always"
+
+# The fbwatch image is private: the pull uses root's ghcr.io login from the fbwatch role. compose pulls
+# every image before it creates any container, so a failed pull (token expired or revoked, registry down)
+# would leave Gotify down too; the rescue starts both from the images already here and goes on.
+- name: "start fbwatch and gotify"
+  when: fbwatch_compose_file.stat.exists
+  block:
+    - name: "start fbwatch and gotify with fresh images"
+      community.docker.docker_compose_v2:
+        project_src: /data/fbwatch
+        pull: "always"
+  rescue:
+    - name: "start fbwatch and gotify with the images already here"
+      community.docker.docker_compose_v2:
+        project_src: /data/fbwatch
+        pull: "missing"
+
+    - name: "warn that the fbwatch images were not updated"
+      debug:
+        msg: "Pulling the fbwatch project's images failed (check the ghcr.io token in roles/fbwatch/vars/fbwatch_secrets.yml and rerun fbwatch.yml); started with the old images."
 
 # Deleting many image layers on the HDD-backed docker root can take minutes; the module's default
 # 60 s API read timeout fails the task while the daemon keeps pruning in the background.

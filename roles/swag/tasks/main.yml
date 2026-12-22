@@ -108,9 +108,28 @@
     dest: "{{ swag_dir }}/overrides/svc-php-fpm.run"
     mode: 0755
 
+- name: "Ensure the shared proxy network"
+  import_tasks: network.yml
+
+# Mounted into SWAG; created here too, so docker never creates it root-owned before the fbwatch role ran.
+- name: "Ensure fbwatch media directory exists"
+  file:
+    path: "{{ swag_fbmedia_dir }}"
+    state: directory
+    owner: "{{ swag_fbmedia_owner }}"
+    group: "{{ swag_fbmedia_owner }}"
+    mode: 0755
+
+# In check mode the proxy network isn't really created, and compose can't dry-run without it.
 - name: "Start swag"
   community.docker.docker_compose_v2:
     project_src: "{{ swag_dir }}"
+  when: not (ansible_check_mode and swag_proxy_network_result is changed)
+
+- name: "Check mode: swag start skipped"
+  debug:
+    msg: "Check mode: the proxy network doesn't exist yet, so the swag start was skipped; a real run creates it first."
+  when: ansible_check_mode and swag_proxy_network_result is changed
 
 # SWAG writes its default config on first start; wait for it so a fresh host converges in one run.
 - name: "Wait for swag to write nginx.conf"
@@ -168,4 +187,6 @@
   community.docker.docker_compose_v2:
     project_src: "{{ swag_dir }}"
     state: restarted
-  when: swag_default_conf is changed or swag_nginx_modules is changed or swag_jail is changed or swag_filter is changed
+  when: >-
+    (swag_default_conf is changed or swag_nginx_modules is changed or swag_jail is changed or swag_filter is changed)
+    and not (ansible_check_mode and swag_proxy_network_result is changed)

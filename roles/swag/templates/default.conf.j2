@@ -1,6 +1,6 @@
 ## Version 2026/03/07 - Changelog: https://github.com/linuxserver/docker-swag/commits/master/root/defaults/nginx/site-confs/default.conf.sample
 # {{ ansible_managed }}
-# Trimmed to what Home Assistant needs; keep the Version line above in sync with default.conf.sample.
+# Trimmed to what Home Assistant and Gotify need; keep the Version line above in sync with default.conf.sample.
 
 server {
     listen 443 ssl default_server;
@@ -13,6 +13,23 @@ server {
     # require a client certificate signed by our own CA (/data/swag/pki)
     ssl_client_certificate /client-ca/ca.crt;
     ssl_verify_client on;
+
+    # Gotify for fbwatch (compose project in /data/fbwatch), on the shared proxy network. Resolved per
+    # request through Docker's DNS, so nginx still starts, and HA stays reachable, while Gotify is down.
+    # Gotify serves from /, so the /gotify prefix is cut off before proxying.
+    location /gotify/ {
+        include /config/nginx/proxy.conf;
+        include /config/nginx/resolver.conf;
+        set $upstream_gotify gotify;
+        rewrite ^/gotify(/.*)$ $1 break;
+        proxy_pass http://$upstream_gotify:80;
+    }
+
+    # post photos written by fbwatch, mounted read-only
+    location /fbmedia/ {
+        alias /fbmedia/;
+        autoindex off;
+    }
 
     # proxy to Home Assistant (host network, reached via the swag network gateway)
     location / {

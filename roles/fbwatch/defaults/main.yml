@@ -1,0 +1,22 @@
+# Compose project with Gotify and fbwatch: docker-compose.yml and .env (tokens, 0600).
+fbwatch_dir: /data/fbwatch
+# fbwatch's /data: pages.yaml, browser profile, state.sqlite, media/, browsers/ (Firefox, ~300 MB).
+fbwatch_data_dir: "{{ fbwatch_dir }}/data"
+# Post photos, served read-only by SWAG at https://<domain>/fbmedia/ (swag_fbmedia_dir).
+fbwatch_media_dir: "{{ fbwatch_data_dir }}/media"
+gotify_dir: /data/gotify
+# Private GHCR package, pulled with the read:packages token from vars/fbwatch_secrets.yml.
+# :latest moves only on a fbwatch release; the upgrade role pulls it.
+fbwatch_image: "ghcr.io/{{ fbwatch_ghcr_username | lower }}/fbwatch:latest"
+gotify_image: "gotify/server:3.1.1"
+fbwatch_puid: 1000
+fbwatch_pgid: 1000
+fbwatch_tz: Europe/Budapest
+# Public base URL: SWAG serves Gotify at /gotify/ and the photos at /fbmedia/ on the main domain,
+# next to Home Assistant (DuckDNS certs can't cover the domain and a wildcard at the same time).
+fbwatch_public_url: "https://{{ swag_url }}"
+# Fixed subnet for the project's own network (see the list in roles/ha-monitor/defaults/main.yml).
+fbwatch_network_subnet: 172.24.0.0/16
+# Shared with SWAG so nginx reaches Gotify by name; created with the swag role's network.yml under this name
+# (keep it equal to swag_proxy_network).
+fbwatch_proxy_network: proxy
