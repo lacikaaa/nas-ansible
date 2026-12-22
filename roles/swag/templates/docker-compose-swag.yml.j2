@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+services:
+  swag:
+    image: {{ swag_image }}
+    container_name: swag
+    cap_add:
+      - NET_ADMIN                 # lets the built-in fail2ban ban IPs
+    environment:
+      - PUID={{ swag_puid }}
+      - PGID={{ swag_pgid }}
+      - TZ={{ swag_tz }}
+      - URL=${SWAG_URL}
+      - SUBDOMAINS=               # empty = cert for the main domain only
+      - VALIDATION=duckdns
+      - DUCKDNSTOKEN=${DUCKDNS_TOKEN}
+      - EMAIL=${LETSENCRYPT_EMAIL}
+      - STAGING=false             # true while testing, to avoid rate limits
+    volumes:
+      - {{ swag_config_dir }}:/config
+      - {{ swag_pki_dir }}/ca.crt:/client-ca/ca.crt:ro
+      - {{ swag_dir }}/overrides/svc-php-fpm.run:/etc/s6-overlay/s6-rc.d/svc-php-fpm/run:ro   # disable php-fpm
+    ports:
+      - 443:443
+    restart: unless-stopped
+
+networks:
+  # Fixed subnet and gateway: nginx proxies to Home Assistant (host network) via the gateway address.
+  default:
+    ipam:
+      config:
+        - subnet: "{{ swag_network_subnet }}"
+          gateway: "{{ swag_network_gateway }}"

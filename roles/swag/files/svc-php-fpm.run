@@ -1,0 +1,4 @@
+#!/bin/sh
+# Replaces the php-fpm service of the SWAG image (bind-mounted from docker-compose.yml).
+# Nothing here uses PHP, so idle instead of running php-fpm.
+exec s6-pause

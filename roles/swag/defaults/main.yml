@@ -1,0 +1,12 @@
+swag_dir: /data/swag
+swag_config_dir: "{{ swag_dir }}/config"
+swag_pki_dir: "{{ swag_dir }}/pki"
+swag_image: "lscr.io/linuxserver/swag:latest"
+swag_puid: 1000
+swag_pgid: 1000
+swag_tz: Europe/Budapest
+# Home Assistant runs on the host network, nginx reaches it via the gateway of this bridge, so the gateway must stay pinned.
+swag_network_subnet: 172.20.0.0/16
+swag_network_gateway: 172.20.0.1
+swag_ha_port: 8123
+swag_upstream: "http://{{ swag_network_gateway }}:{{ swag_ha_port }}"

@@ -1,0 +1,3 @@
+homeassistant_dir: /data/homeassistant
+homeassistant_image: "ghcr.io/home-assistant/home-assistant:stable"
+homeassistant_port: 8123

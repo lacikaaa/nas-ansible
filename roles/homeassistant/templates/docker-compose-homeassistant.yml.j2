@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+services:
+  homeassistant:
+    container_name: homeassistant
+    image: "{{ homeassistant_image }}"
+    volumes:
+      - {{ homeassistant_dir }}/config:/config
+      - /etc/localtime:/etc/localtime:ro
+      - /dev/serial/by-id:/dev/serial/by-id
+      - /data/backup/homeassistant/backups:/config/backups
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB
+    restart: on-failure
+    privileged: true
+    network_mode: host
+    stop_grace_period: 2m          # let HA flush and close the recorder DB (default 10s caused unclean shutdowns)

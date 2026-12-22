@@ -9,6 +9,8 @@
     - data-subvolumes
     - services
     - ha-monitor
+    - homeassistant
+    - swag
     - firewall
     - cleanup
     

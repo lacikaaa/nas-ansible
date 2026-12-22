@@ -1,0 +1,27 @@
+- name: "Check /data is mounted"
+  command: mountpoint -q /data
+  register: data_mounted
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: "Fail when /data is not mounted"
+  assert:
+    that: data_mounted.rc == 0
+    fail_msg: "/data is not mounted, unlock it with mount-data-drives first"
+
+- name: "Ensure the homeassistant directory exists"
+  file:
+    path: "{{ homeassistant_dir }}"
+    state: directory
+
+- name: "Copy homeassistant compose file"
+  template:
+    src: docker-compose-homeassistant.yml.j2
+    dest: "{{ homeassistant_dir }}/docker-compose.yml"
+    mode: 0644
+
+# No pull: image updates stay in the upgrade role.
+- name: "Start homeassistant"
+  community.docker.docker_compose_v2:
+    project_src: "{{ homeassistant_dir }}"

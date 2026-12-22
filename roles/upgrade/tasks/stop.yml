@@ -8,6 +8,17 @@
     project_src: /data/plex
     state: absent
 
+- name: "check swag compose file"
+  stat:
+    path: /data/swag/docker-compose.yml
+  register: swag_compose_file
+
+- name: "stop swag"
+  community.docker.docker_compose_v2:
+    project_src: /data/swag
+    state: absent
+  when: swag_compose_file.stat.exists
+
 - name: "stop homeassistant"
   community.docker.docker_compose_v2:
     project_src: /data/homeassistant

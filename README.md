@@ -56,6 +56,25 @@ Run role with:
 ```
 `/data` must be unlocked first (`mount-data-drives`), the broker and its config live there.
 
+# Home Assistant and SWAG
+The `homeassistant` role deploys Home Assistant only (compose project in `/data/homeassistant`, host network).
+The `swag` role deploys the SWAG nginx reverse proxy (compose project in `/data/swag`, port 443). It requires a client
+certificate signed by the CA in `/data/swag/pki` and proxies to Home Assistant via the gateway of its Docker network
+(172.20.0.1), so that subnet and gateway are pinned. The HA config directory and the contents of the pki directory
+(CA and client certs, made by hand) are not managed by the roles, and the pki never goes in the repo.
+
+Create the secrets file from the example and fill in the DuckDNS domain and token and the Let's Encrypt e-mail:
+```
+cp roles/swag/vars/swag_secrets.yml.example roles/swag/vars/swag_secrets.yml
+```
+
+Run roles with:
+```
+.venv/bin/ansible-playbook -i inventory/inventory.yml homeassistant.yml
+.venv/bin/ansible-playbook -i inventory/inventory.yml swag.yml
+```
+Image updates happen in `upgrade.yml`, the roles only pull missing images. `/data` must be unlocked first.
+
 # Firewall
 The `firewall` role loads its own nftables table, `inet nasfw` (`/etc/nasfw.nft`, `nasfw.service`). It never runs
 `flush ruleset`, because Docker's iptables-nft tables share the same ruleset. One prerouting chain filters everything that

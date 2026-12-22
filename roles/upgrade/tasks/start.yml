@@ -66,6 +66,17 @@
     project_src: /data/homeassistant
     pull: "always"
 
+- name: "check swag compose file"
+  stat:
+    path: /data/swag/docker-compose.yml
+  register: swag_compose_file
+
+- name: "start swag"
+  community.docker.docker_compose_v2:
+    project_src: /data/swag
+    pull: "always"
+  when: swag_compose_file.stat.exists
+
 # The gpb compose file is upstream's and leaves its default network auto-assigned; compose merges this
 # override in, so the network gets a fixed subnet without editing that file.
 - name: "pin the gpb network subnet"

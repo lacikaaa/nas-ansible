@@ -1,0 +1,171 @@
+- name: "Check /data is mounted"
+  command: mountpoint -q /data
+  register: data_mounted
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: "Fail when /data is not mounted"
+  assert:
+    that: data_mounted.rc == 0
+    fail_msg: "/data is not mounted, unlock it with mount-data-drives first"
+
+- name: "Check swag secrets file exists"
+  stat:
+    path: "{{ role_path }}/vars/swag_secrets.yml"
+  delegate_to: localhost
+  become: false
+  register: swag_secrets_file
+
+- name: "Fail when swag secrets file is missing"
+  assert:
+    that: swag_secrets_file.stat.exists
+    fail_msg: "Missing roles/swag/vars/swag_secrets.yml, copy swag_secrets.yml.example and fill it in"
+
+- name: "Load swag secrets"
+  include_vars:
+    file: swag_secrets.yml
+  no_log: true
+
+- name: "Fail when a swag secret is missing"
+  assert:
+    that:
+      - swag_url is defined
+      - swag_duckdns_token is defined
+      - swag_letsencrypt_email is defined
+    fail_msg: "roles/swag/vars/swag_secrets.yml needs swag_url, swag_duckdns_token and swag_letsencrypt_email, see swag_secrets.yml.example"
+    quiet: true
+
+# No loop here: a failed loop item is printed whole, token included.
+- name: "Fail when a swag secret is a placeholder or empty"
+  assert:
+    that:
+      - swag_url | string | trim != ''
+      - swag_duckdns_token | string | trim != ''
+      - swag_letsencrypt_email | string | trim != ''
+      - swag_url != 'CHANGE_ME'
+      - swag_duckdns_token != 'CHANGE_ME'
+      - swag_letsencrypt_email != 'CHANGE_ME'
+      - not (swag_url | string).startswith('example.')
+    fail_msg: "Set real values for swag_url, swag_duckdns_token and swag_letsencrypt_email in roles/swag/vars/swag_secrets.yml"
+    quiet: true
+
+- name: "Ensure swag directory exists"
+  file:
+    path: "{{ swag_dir }}"
+    state: directory
+    owner: "{{ swag_puid }}"
+    group: "{{ swag_pgid }}"
+    mode: 0750
+
+- name: "Ensure swag config directory exists"
+  file:
+    path: "{{ swag_config_dir }}"
+    state: directory
+    owner: "{{ swag_puid }}"
+    group: "{{ swag_pgid }}"
+    mode: 0755
+
+- name: "Ensure swag overrides directory exists"
+  file:
+    path: "{{ swag_dir }}/overrides"
+    state: directory
+    mode: 0755
+
+# The CA and client certs in the pki dir are made by hand and never touched by this role. Without ca.crt
+# docker would bind-mount a new empty directory in its place and nginx would fail to start.
+- name: "Check the client CA certificate"
+  stat:
+    path: "{{ swag_pki_dir }}/ca.crt"
+  register: swag_ca_crt
+
+- name: "Fail when the client CA certificate is missing"
+  assert:
+    that: swag_ca_crt.stat.isreg | default(false)
+    fail_msg: "{{ swag_pki_dir }}/ca.crt is missing, put the client-cert CA there"
+  when: not ansible_check_mode
+
+- name: "Copy swag env file"
+  template:
+    src: swag.env.j2
+    dest: "{{ swag_dir }}/.env"
+    # mmolnar-owned like before, so a manual `docker compose up` in /data/swag still reads it
+    owner: "{{ swag_puid }}"
+    group: "{{ swag_pgid }}"
+    mode: 0600
+  no_log: true
+  diff: false
+
+- name: "Copy swag compose file"
+  template:
+    src: docker-compose-swag.yml.j2
+    dest: "{{ swag_dir }}/docker-compose.yml"
+    mode: 0644
+
+- name: "Copy swag php-fpm override"
+  copy:
+    src: svc-php-fpm.run
+    dest: "{{ swag_dir }}/overrides/svc-php-fpm.run"
+    mode: 0755
+
+- name: "Start swag"
+  community.docker.docker_compose_v2:
+    project_src: "{{ swag_dir }}"
+
+# SWAG writes its default config on first start; wait for it so a fresh host converges in one run.
+- name: "Wait for swag to write nginx.conf"
+  wait_for:
+    path: "{{ swag_config_dir }}/nginx/nginx.conf"
+    timeout: 120
+  when: not ansible_check_mode
+
+- name: "Check swag nginx.conf exists"
+  stat:
+    path: "{{ swag_config_dir }}/nginx/nginx.conf"
+  register: swag_nginx_conf
+
+- name: "Configure swag"
+  when: swag_nginx_conf.stat.exists
+  block:
+    - name: "Copy swag default site conf"
+      template:
+        src: default.conf.j2
+        dest: "{{ swag_config_dir }}/nginx/site-confs/default.conf"
+        owner: "{{ swag_puid }}"
+        group: "{{ swag_pgid }}"
+        mode: 0664                # what SWAG's init sets on every start; anything else restarts swag on each run
+      register: swag_default_conf
+
+    - name: "Disable swag dynamic nginx modules"
+      replace:
+        path: "{{ swag_config_dir }}/nginx/nginx.conf"
+        regexp: '^include /etc/nginx/modules/\*\.conf;$'
+        replace: |-
+          # Dynamic modules (brotli, geoip2, perl, stream, mail, rtmp, ...) disabled: none are used here.
+          # Re-enable if a conf starts using one (e.g. more_set_headers needs headers_more).
+          #include /etc/nginx/modules/*.conf;
+      register: swag_nginx_modules
+
+    - name: "Copy swag fail2ban jail.local"
+      copy:
+        src: jail.local
+        dest: "{{ swag_config_dir }}/fail2ban/jail.local"
+        owner: "{{ swag_puid }}"
+        group: "{{ swag_pgid }}"
+        mode: 0644
+      register: swag_jail
+
+    - name: "Copy swag fail2ban nginx-nocert filter"
+      copy:
+        src: nginx-nocert.conf
+        dest: "{{ swag_config_dir }}/fail2ban/filter.d/nginx-nocert.conf"
+        owner: "{{ swag_puid }}"
+        group: "{{ swag_pgid }}"
+        mode: 0644
+      register: swag_filter
+
+- name: "Restart swag after a config change"
+  community.docker.docker_compose_v2:
+    project_src: "{{ swag_dir }}"
+    state: restarted
+  when: swag_default_conf is changed or swag_nginx_modules is changed or swag_jail is changed or swag_filter is changed

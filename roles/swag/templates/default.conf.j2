@@ -1,0 +1,22 @@
+## Version 2026/03/07 - Changelog: https://github.com/linuxserver/docker-swag/commits/master/root/defaults/nginx/site-confs/default.conf.sample
+# {{ ansible_managed }}
+# Trimmed to what Home Assistant needs; keep the Version line above in sync with default.conf.sample.
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+
+    server_name _;
+
+    include /config/nginx/ssl.conf;
+
+    # require a client certificate signed by our own CA (/data/swag/pki)
+    ssl_client_certificate /client-ca/ca.crt;
+    ssl_verify_client on;
+
+    # proxy to Home Assistant (host network, reached via the swag network gateway)
+    location / {
+        include /config/nginx/proxy.conf;
+        proxy_pass {{ swag_upstream }};
+    }
+}

@@ -46,6 +46,7 @@ samba_users.yml
 transmission_pw.yml
 disk_password.yml
 roles/ha-monitor/vars/mqtt_password.yml
+roles/swag/vars/swag_secrets.yml
 
 ### Python ###
 __pycache__/
