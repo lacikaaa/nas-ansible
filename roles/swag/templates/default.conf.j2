@@ -23,6 +23,13 @@ server {
         set $upstream_gotify gotify;
         rewrite ^/gotify(/.*)$ $1 break;
         proxy_pass http://$upstream_gotify:80;
+
+        # Home Assistant's service worker covers the whole domain and answers every other path from its cache
+        # first, so Gotify's page would get an old app list ("unknown" apps, no logos). A response with
+        # "Vary: *" can't be stored in that cache. An add_header here drops the ones inherited from
+        # ssl.conf, so HSTS is repeated.
+        add_header Vary "*" always;
+        add_header Strict-Transport-Security "max-age=63072000";
     }
 
     # post photos written by fbwatch, mounted read-only
