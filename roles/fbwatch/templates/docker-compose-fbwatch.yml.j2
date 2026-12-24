@@ -30,7 +30,7 @@ services:
     volumes:
       - {{ fbwatch_data_dir }}:/data
     shm_size: 512m
-    mem_limit: 1g
+    mem_limit: 1536m
     stop_grace_period: 1m          # lets a run close Firefox and finish the current send
     labels:
       # fbwatch reads pages.yaml once at start; a changed list changes this label, so compose recreates it.
